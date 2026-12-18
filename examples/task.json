@@ -1,0 +1,12 @@
+{
+  "objective": "Design a tiny temperature conversion example.",
+  "constraints": [
+    "No network access",
+    "No external dependencies",
+    "Do not deploy"
+  ],
+  "acceptance_criteria": [
+    "Specify Celsius to Fahrenheit conversion",
+    "Include exact reference cases for 0 and 100 Celsius"
+  ]
+}

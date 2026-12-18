@@ -1,0 +1,20 @@
+{
+  "max_revisions": 2,
+  "roles": {
+    "architect": {
+      "argv": ["python", "-m", "agentnos.demo_adapter"],
+      "timeout_seconds": 15,
+      "env_allowlist": ["PYTHONPATH"]
+    },
+    "implementer": {
+      "argv": ["python", "-m", "agentnos.demo_adapter"],
+      "timeout_seconds": 15,
+      "env_allowlist": ["PYTHONPATH"]
+    },
+    "reviewer": {
+      "argv": ["python", "-m", "agentnos.demo_adapter"],
+      "timeout_seconds": 15,
+      "env_allowlist": ["PYTHONPATH"]
+    }
+  }
+}
