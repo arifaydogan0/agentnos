@@ -1,0 +1,12 @@
+{
+  "roles": {
+    "architect": {"provider": "mock"},
+    "implementer": {"provider": "mock"},
+    "reviewer": {"provider": "mock"}
+  },
+  "allowed_paths": ["answer.txt"],
+  "checks": [],
+  "max_revisions": 2,
+  "max_calls": 7,
+  "deadline_seconds": 900
+}

@@ -27,9 +27,26 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Compile
         run: python -m compileall -q src tests
-      - name: Test
-        run: python -m unittest discover -s tests -v
+      - name: Test and core line coverage
+        run: python tools/core_coverage.py
+      - name: Durable workflow smoke (offline)
+        run: python tools/smoke.py
+      - name: Build distribution
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Install wheel
+        run: python -I -m pip install --force-reinstall --no-deps --no-index --find-links dist agentnos==1.0.0rc1
+      - name: Verify installed package
+        run: |
+          python -I -m agentnos --version
+          python -I -m agentnos demo
       - name: Offline demo
         run: python -m agentnos demo
       - name: JSON command adapter demo
         run: python -m agentnos run --task examples/task.json --config examples/demo-config.json
+      - name: Archive wheel (Linux 3.12)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentnos-wheel
+          path: dist/*.whl
+          if-no-files-found: error
