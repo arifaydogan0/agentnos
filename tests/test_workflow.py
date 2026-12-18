@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -199,8 +200,9 @@ class DurableTests(unittest.TestCase):
         self.assertEqual([e["sequence"] for e in state["events"]], list(range(1, len(state["events"]) + 1)))
         self.assertEqual(self.store.summaries()[0]["run_id"], rid)
         self.assertEqual(self.store.recent()[0]["schema_version"], 1)
-        with sqlite3.connect(self.store.path) as db:
+        with closing(sqlite3.connect(self.store.path)) as db:
             db.execute("PRAGMA user_version=99")
+            db.commit()
         with self.assertRaises(WorkflowError):
             SqliteStore(self.root)
 
