@@ -181,13 +181,14 @@ class Workspace:
         top = Path(os.fsdecode(git_output(repo, "rev-parse", "--show-toplevel").rstrip(b"\r\n"))).resolve()
         if self.root.is_relative_to(top):
             raise WorkspaceError("State directory must be outside the source repository")
+        repo = top
         commit = git_output(repo, "rev-parse", "--verify", "HEAD^{commit}", limit=1024).decode().strip()
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
             raise WorkspaceError("Invalid Git commit")
         # Validate exact tracked blobs rather than allowing archive export-ignore
         # or export-subst to silently drop or replace tracked content.
         tracked: dict[str, tuple[str, str]] = {}
-        raw = git_output(repo, "ls-tree", "-r", "-z", commit)
+        raw = git_output(repo, "ls-tree", "--full-tree", "-r", "-z", commit)
         for item in raw.split(b"\x00"):
             if not item:
                 continue

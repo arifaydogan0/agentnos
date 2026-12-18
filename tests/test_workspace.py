@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 
 from agentnos.workspace import (Workspace, WorkspaceError, changes, enforce_scope, manifest,
@@ -89,3 +90,15 @@ class WorkspaceTests(unittest.TestCase):
             return
         with self.assertRaises(WorkspaceError):
             manifest(copy)
+
+    def test_source_subdirectory_still_copies_full_git_head(self):
+        sub = self.repo / "nested"
+        sub.mkdir()
+        (sub / "child.txt").write_text("child",encoding="utf-8")
+        subprocess.run(["git","add","."],cwd=self.repo,check=True,stdout=subprocess.DEVNULL)
+        subprocess.run(["git","-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+                        "-c","commit.gpgSign=false","commit","-qm","nested fixture"],
+                       cwd=self.repo,check=True,stdout=subprocess.DEVNULL)
+        commit, ref = self.workspace.source(sub)
+        files = self.workspace.inspect(ref)
+        self.assertEqual(set(files),{"answer.txt","untouched.txt","nested/child.txt"})

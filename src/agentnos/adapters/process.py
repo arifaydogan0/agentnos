@@ -49,6 +49,42 @@ def environment(allowlist: Sequence[str] = ()) -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k in names}
 
 
+def resolve_executable(name: str, cwd: Path, env: Mapping[str, str]) -> str:
+    """Resolve operator commands in the effect's cwd, not the launcher's cwd.
+
+    Search only the configured PATH (including explicit relative entries
+    normalized against cwd). On Windows, absolute candidate paths avoid
+    shutil.which implicitly searching the launcher's current directory.
+    """
+    cwd = cwd.resolve()
+    path_value = env.get("PATH", os.defpath)
+    directories = [str((cwd / entry).resolve()) if not Path(entry).is_absolute()
+                   else entry for entry in path_value.split(os.pathsep)]
+    if Path(name).is_absolute() or os.path.dirname(name):
+        candidates = [cwd / name]
+    else:
+        candidates = [Path(directory) / name for directory in directories]
+    for candidate in candidates:
+        if not candidate.is_absolute():
+            continue
+        variants = [candidate]
+        # Python 3.11's which() does not expand PATHEXT for explicit paths.
+        # Expand it ourselves so native Windows commands behave consistently.
+        if os.name == "nt":
+            extensions = [ext for ext in env.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";")
+                          if ext.startswith(".") and ext[1:].isalnum()]
+            if candidate.suffix.casefold() not in {ext.casefold() for ext in extensions}:
+                variants.extend(Path(str(candidate) + ext) for ext in extensions)
+        for variant in variants:
+            executable = shutil.which(str(variant), path=os.pathsep.join(directories))
+            if executable:
+                resolved = str(Path(executable).resolve())
+                if Path(resolved).suffix.lower() in {".cmd", ".bat", ".ps1"}:
+                    raise AgentFailure("Use a native executable, not a shell script launcher")
+                return resolved
+    raise AgentFailure("Configured executable unavailable")
+
+
 @dataclass(frozen=True, slots=True)
 class ProcessResult:
     returncode: int
@@ -66,12 +102,7 @@ def execute(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str],
     """
     if not argv or not math.isfinite(timeout) or timeout <= 0 or output_limit < 1:
         raise AgentFailure("Invalid process limits")
-    executable = shutil.which(argv[0], path=env.get("PATH", os.defpath))
-    if not executable:
-        raise AgentFailure("Configured executable unavailable")
-    executable = str(Path(executable).resolve())
-    if Path(executable).suffix.lower() in {".cmd", ".bat", ".ps1"}:
-        raise AgentFailure("Use a native executable, not a shell script launcher")
+    executable = resolve_executable(argv[0], cwd, env)
     start = time.monotonic()
     try:
         process = subprocess.Popen(

@@ -1,12 +1,13 @@
 import json
 from pathlib import Path
+import os
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from agentnos.adapters.demo import DEMO_TASK
-from agentnos.adapters.process import ProcessResult, environment, execute, strict_json
+from agentnos.adapters.process import ProcessResult, environment, execute, strict_json, resolve_executable
 from agentnos.adapters.providers import CliProvider, ProviderConfig, role_schema
 from agentnos.domain import AgentRequest, ContractError, Role
 from agentnos.ports import AgentFailure
@@ -86,3 +87,20 @@ class ProviderTests(unittest.TestCase):
             execute(["agentnos-nonexistent-tool"], cwd=self.cwd, env=environment(), timeout=1)
         result = execute([sys.executable,"-c","print('ok')"], cwd=self.cwd, env=environment(), timeout=5)
         self.assertEqual(result.stdout.strip(), b"ok")
+
+    def test_relative_executable_uses_effect_cwd(self):
+        # Check the platform-independent lookup path, without running arbitrary
+        # copied binaries; POSIX also exercises a real repository-local script.
+        target = self.cwd / ("checker.exe" if os.name == "nt" else "checker")
+        with patch("agentnos.adapters.process.shutil.which", return_value=str(target)) as finder:
+            name = "." + os.sep + target.name
+            self.assertEqual(resolve_executable(name,self.cwd,environment()),str(target.resolve()))
+            self.assertEqual(Path(finder.call_args.args[0]).resolve(),target.resolve())
+        with patch("agentnos.adapters.process.shutil.which", return_value=str(target)) as finder:
+            resolve_executable(target.name,self.cwd,{"PATH":"."})
+            self.assertEqual(Path(finder.call_args.args[0]).resolve(),target.resolve())
+        if os.name == "posix":
+            target.write_text("#!/bin/sh\nprintf 'candidate'",encoding="utf-8")
+            target.chmod(0o700)
+            result = execute(["./checker"],cwd=self.cwd,env=environment(),timeout=5)
+            self.assertEqual(result.stdout,b"candidate")
