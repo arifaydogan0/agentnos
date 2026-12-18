@@ -71,3 +71,17 @@ Each role accepts an argument array, optional timeout_seconds (positive to 3600,
 default 120) and optional env_allowlist naming environment variables to inherit.
 Secret values do not belong in configuration. Run from a trusted working directory.
 The engine supports zero to ten revisions. There is no autonomous command selection.
+
+## Durable orchestration in 1.0 RC
+
+The agent request/response contract above remains unchanged. The durable
+workflow stores its own versioned state separately: operator task/config,
+baseline and candidate digests, attempt, lease, events, rounds, independent
+verification, and explicit operator approval. Agent output cannot supply
+workflow state, snapshots, commands or permission changes. Native CLI wrappers
+use a role JSON Schema and validate the resulting object again via the domain
+contract. Built-in vendor reviewers also receive the separately recorded
+operator verification summary as context. Custom command adapters continue to
+receive exactly the v1 request; verification still gates their review.
+
+See [workflow guide](workflow.md) for the distinct durable configuration format.

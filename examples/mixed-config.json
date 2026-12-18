@@ -1,0 +1,14 @@
+{
+  "roles": {
+    "architect": {"provider": "codex", "effort": "high", "timeout_seconds": 300},
+    "implementer": {"provider": "claude", "effort": "medium", "timeout_seconds": 300, "max_turns": 12},
+    "reviewer": {"provider": "codex", "effort": "high", "timeout_seconds": 300}
+  },
+  "allowed_paths": ["src", "tests"],
+  "checks": [
+    {"argv": ["python", "-m", "unittest", "discover", "-s", "tests", "-v"], "timeout_seconds": 90}
+  ],
+  "max_revisions": 2,
+  "max_calls": 7,
+  "deadline_seconds": 1800
+}

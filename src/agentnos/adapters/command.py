@@ -8,18 +8,16 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from ..domain import AgentRequest, ContractError, require_fields, require_texts
 from ..ports import AgentFailure
+from .process import MAX_OUTPUT, environment, execute, strict_json
 
-MAX_RESPONSE_BYTES = 1_000_000
+MAX_RESPONSE_BYTES = MAX_OUTPUT
 MAX_TIMEOUT_SECONDS = 3600
-BASE_ENV_KEYS = frozenset({"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,31 +67,15 @@ class CommandBackend:
         self._cwd = cwd.resolve()
 
     def invoke(self, request: AgentRequest) -> dict[str, Any]:
-        names = BASE_ENV_KEYS | set(self._config.env_allowlist)
-        env = {name: value for name, value in os.environ.items() if name in names}
-        # A source checkout may be used with an explicitly allowed PYTHONPATH.
         payload = json.dumps(asdict(request), ensure_ascii=False).encode("utf-8")
-        try:
-            result = subprocess.run(
-                self._config.argv,
-                input=payload,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                shell=False,
-                timeout=self._config.timeout_seconds,
-                cwd=self._cwd,
-                env=env,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-            raise AgentFailure("Configured command failed or timed out") from exc
+        result = execute(self._config.argv, cwd=self._cwd,
+                         env=environment(self._config.env_allowlist),
+                         payload=payload, timeout=self._config.timeout_seconds)
         if result.returncode != 0:
             raise AgentFailure("Configured command returned a nonzero exit code")
-        if len(result.stdout) > MAX_RESPONSE_BYTES:
-            raise AgentFailure("Agent response exceeds size limit")
         try:
-            output = json.loads(result.stdout.decode("utf-8"))
-        except (UnicodeError, json.JSONDecodeError) as exc:
+            output = strict_json(result.stdout.decode("utf-8"))
+        except (UnicodeError, ValueError, RecursionError) as exc:
             raise AgentFailure("Configured command returned malformed JSON") from exc
         if not isinstance(output, dict):
             raise AgentFailure("Agent must return a JSON object")

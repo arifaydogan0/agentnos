@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 from typing import Any, Sequence
@@ -17,8 +16,8 @@ from .report import serialize, write_new_report
 
 
 def _load_json(path: Path) -> Any:
-    with path.open("r", encoding="utf-8") as stream:
-        return json.load(stream)
+    from .workflow_cli import load_json
+    return load_json(path)
 
 
 def _from_config(path: Path) -> Council:
@@ -43,7 +42,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--config", type=Path, required=True)
     for sub in (demo, run):
         sub.add_argument("--report", type=Path, help="Save the full report to a new local file")
+    from . import workflow_cli
+    workflow_cli.setup(subparsers.add_parser("workflow", help="Manage persistent local council runs"))
     args = parser.parse_args(argv)
+    if args.command == "workflow":
+        return workflow_cli.main(args)
     try:
         # Check before agent invocation, and still use exclusive creation for races.
         if args.report is not None and args.report.exists():
@@ -62,7 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(serialize(result), end="")
         return {RunStatus.ACCEPTED: 0, RunStatus.REJECTED: 2,
                 RunStatus.EXHAUSTED: 3, RunStatus.FAILED: 4}[result.status]
-    except (ContractError, OSError, ValueError) as exc:
+    except (ContractError, OSError, ValueError, RecursionError) as exc:
         # Do not print file contents or unexpected secrets from JSON inputs.
         print(f"agentnos: unable to start or export ({type(exc).__name__})", file=sys.stderr)
         return 4
